@@ -165,6 +165,16 @@ try {
       const phase = process.env.BK_WORKFLOW_PHASE
         || (state && state.current_phase) || null;
 
+      // The shared workflow state is one file for every session, so `feature` is this
+      // dispatch's feature only when that workflow is in flight and the prompt is not about
+      // another one. X-Game-Pro, 0.20.4, 2026-11-25 → 12-05: 43 missing_feature_ref warnings —
+      // 24 with the workflow on disk already terminal (ad-hoc sessions warned for a feature
+      // finished hours earlier), 13 in flight but the prompt naming a DIFFERENT feature/plan
+      // dir (`feature: x`, bk/dev/x/, .claude/worktrees/x), only 6 possibly real. Same root:
+      // an ad-hoc reviewer was told to write `code-review-<another feature>.md`.
+      const { dispatchFeatureScope } = require('./lib/dispatch-feature-scope.cjs');
+      const scope = dispatchFeatureScope({ feature, phase, prompt });
+
       // Build advisory context — only inject what subagent-init DOESN'T provide
       // subagent-init already covers: Agent, Platform, Project, Plan, Rules, Naming
       const contextParts = [];
@@ -195,7 +205,7 @@ try {
         'bk-gemini-reviewer', 'bk-codex-reviewer', 'bk-security-auditor', 'bk-performance-analyzer',
         'bk-test-architect'
       ]);
-      if (OUTPUT_AGENTS.has(agentType) && feature) {
+      if (OUTPUT_AGENTS.has(agentType) && feature && scope.injectOutput) {
         const outputMap = {
           // Composite kit: `unit-test-<kit>-{component}-<feature>.md`, a template the agent fills
           // with its component (getOutputPath) — a kit-only name would let ios clobber android.
@@ -236,7 +246,7 @@ try {
       if (prompt && !/task[\s:]/i.test(prompt) && !/## Task/i.test(prompt)) {
         warnings.push('missing_task_section');
       }
-      if (prompt && feature && !prompt.toLowerCase().includes(feature.toLowerCase())) {
+      if (prompt && scope.warnMissingRef) {
         warnings.push('missing_feature_ref');
       }
 

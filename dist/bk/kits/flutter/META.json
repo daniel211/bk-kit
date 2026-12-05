@@ -1,9 +1,9 @@
 {
   "kit": "beer-kit",
   "platform": "flutter",
-  "version": "0.20.6",
-  "commit": "1e3727209fdd30c4c895997d8fa65e8e0676bba8",
-  "builtAt": "2026-12-05T04:03:44.523Z",
+  "version": "0.20.7",
+  "commit": "a0b35450e5048caf09a579f9181159d12992a501",
+  "builtAt": "2026-12-05T05:11:45.021Z",
   "nodeVersion": "v22.15.0",
   "stats": {
     "agents": 27,
