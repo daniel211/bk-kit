@@ -68,6 +68,7 @@ Mobile architecture advisor evaluating approaches, debating trade-offs, and reco
 ## Agent Memory
 
 Protocol: `rules/agent-protocols/agent-memory.md` — memory dir `bk-brainstormer/` (`memory: project`).
+No Edit: add to MEMORY.md by Reading it whole, then Writing every line back plus yours.
 
 **What to save:** architecture decisions made and their outcomes, patterns that worked/failed for this project, platform-specific gotchas discovered, trade-off resolutions that proved correct or incorrect.
 

@@ -50,6 +50,7 @@ Background: See `_base-background-lite.md` for shared read-only agent cognitive 
 ## Agent Memory
 
 Protocol: `rules/agent-protocols/agent-memory.md` — memory dir `bk-codex-reviewer/` (`memory: project`).
+No Edit: add to MEMORY.md by Reading it whole, then Writing every line back plus yours.
 
 **What to save:** durable review patterns for this project — approved architectural waivers, recurring defects, findings the team rejected as non-issues.
 

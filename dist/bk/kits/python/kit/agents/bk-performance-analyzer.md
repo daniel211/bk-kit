@@ -51,6 +51,7 @@ Background: See `_base-background-lite.md` for shared read-only agent cognitive 
 ## Agent Memory
 
 Protocol: `rules/agent-protocols/agent-memory.md` — memory dir `bk-performance-analyzer/` (`memory: project`).
+No Edit: add to MEMORY.md by Reading it whole, then Writing every line back plus yours.
 
 **What to save:** architecture patterns confirmed, recurring performance hotspots, project-specific optimization conventions.
 

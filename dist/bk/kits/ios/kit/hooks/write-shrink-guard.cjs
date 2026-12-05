@@ -90,10 +90,20 @@ try {
       if (oldLines >= minLines && newLines < oldLines * (1 - tolerance)) {
         const lost = Math.round(((oldLines - newLines) / oldLines) * 100);
         const basename = path.basename(filePath);
+        // Agent memory needs its own remedy: bk-code-reviewer and the other review agents have
+        // `memory: project` but Edit disallowed. In the field (X-Game-Pro, 0.20.4) one read its
+        // 60-70 line MEMORY.md with an offset, Wrote "PLACEHOLDER" to append one index line, was
+        // blocked here 5 times across 5 runs, and gave up because "use Edit" was not an option
+        // for it — the new memory file was never indexed.
+        const isAgentMemory = /[\\/]\.claude[\\/]agent-memory(-local)?[\\/]/.test(filePath);
+        const memoryHint = isAgentMemory
+          ? `Agents without Edit: Read the WHOLE file (no offset/limit), then Write it back complete — every existing line unchanged plus your addition. Never Write a placeholder or partial content.\n`
+          : '';
         process.stderr.write(
           `[WRITE SHRINK BLOCK] ${filePath}: ${oldLines} lines -> ${newLines} lines (${lost}% lost).\n` +
           `Write on an existing file replaces it wholesale, so every section not reproduced is gone. ` +
           `To change part of "${basename}", use Edit — it replaces one string in place and leaves the rest untouched.\n` +
+          memoryHint +
           `If the shrink is intended, delete the file first, then Write. Deleting is an unambiguous signal; an undersized Write is not.\n`
         );
         trackViolation({

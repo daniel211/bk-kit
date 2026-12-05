@@ -109,6 +109,7 @@ Same data as Section 8 in design.md, structured for machine consumption by desig
 ## Agent Memory
 
 Protocol: `rules/agent-protocols/agent-memory.md` — memory dir `design-spec-writer/` (`memory: project`).
+No Edit: add to MEMORY.md by Reading it whole, then Writing every line back plus yours.
 
 **What to save:** design token naming, standard components and their Figma node names, font families used by this design system.
 

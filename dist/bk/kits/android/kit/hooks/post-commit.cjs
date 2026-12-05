@@ -117,6 +117,27 @@ try {
     }
   }
 
+  /**
+   * HEAD of the project root readWorkflowState/writeWorkflowState act on — the same
+   * resolveProjectRoot() call, so the check compares against the checkout whose state this hook
+   * writes, not the shell's cwd. A commit in a sibling worktree or another repo leaves this HEAD
+   * elsewhere. null when git cannot answer (not a repo, git missing, timeout): the caller then
+   * skips the checkout check rather than guessing.
+   */
+  function projectRootHead() {
+    try {
+      const { execFileSync } = require('child_process');
+      const { resolveProjectRoot } = require('./lib/resolve-project-root.cjs');
+      const out = execFileSync('git', ['rev-parse', 'HEAD'], {
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+        cwd: resolveProjectRoot(), timeout: 2000
+      }).trim();
+      return /^[a-f0-9]{7,64}$/.test(out) ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function main() {
     const timer = createHookTimer('post-commit');
     try {
@@ -163,6 +184,19 @@ try {
         process.exit(0);
       }
 
+      // Not every commit ends the workflow. The state file is one per checkout and shared by
+      // every session, and the old unconditional `current_phase: 'commit'` let unrelated
+      // commits end it: a subagent's commit in a SIBLING worktree (X-Game-Pro, 2026-12-02)
+      // moved another session's bk-code from `coding` to terminal `commit`, and ad-hoc commits
+      // (11-27, 12-01, 12-04) moved bk-plan at `planning` — which has no commit phase — and a
+      // bk-code mid-`testing` there too; every later --set-phase was refused as "terminal".
+      // lib/post-commit-phase-decision.cjs decides from the FSM's own transition table and a
+      // HEAD check. A kit without the lib keeps the old behaviour.
+      let decide = null;
+      try { decide = require('./lib/post-commit-phase-decision.cjs').decidePostCommit; } catch { /* optional */ }
+      const headHash = decide ? projectRootHead() : null;
+      const decision = decide ? decide(state, commitHash, headHash) : { action: 'advance', note: null };
+
       // Append to the history read under the write lock — a hook that lands between the read
       // above and this write would otherwise have its entry dropped.
       //
@@ -171,7 +205,15 @@ try {
       // version appended a `commit -> commit` no-op for each one. Those four meaningless
       // entries filled phase_history and then fed fsm-guard's phase-recurrence ladder as if
       // they were a genuine dead-loop, which is how `critical-fixes` ended up wedged at commit.
-      writeWorkflowState((fresh) => {
+      //
+      // `skip` (commit made in another checkout) writes nothing at all — not even the hash,
+      // which feeds the dispatch-cap progress signature. The phase verdict is re-taken on the
+      // fresh state under the lock; the checkout verdict cannot change in between.
+      if (decision.action !== 'skip') writeWorkflowState((fresh) => {
+        const fresher = decide ? decide(fresh, commitHash, null) : decision;
+        if (fresher.action === 'recordOnly') {
+          return commitHash ? { last_commit_hash: commitHash } : null;
+        }
         const alreadyCommitted = fresh.current_phase === 'commit';
         return {
           current_phase: 'commit',
@@ -185,7 +227,8 @@ try {
         };
       });
 
-      let context = `[POST-COMMIT] Phase → commit${commitHash ? ` (${commitHash})` : ''}. Feature "${state.feature || 'unknown'}".`;
+      let context = decision.note ||
+        `[POST-COMMIT] Phase → commit${commitHash ? ` (${commitHash})` : ''}. Feature "${state.feature || 'unknown'}".`;
 
       const untracked = untrackedFiles(data.cwd);
       let referenced = [];

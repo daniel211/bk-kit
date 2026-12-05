@@ -1,9 +1,9 @@
 {
   "kit": "beer-kit",
   "platform": "mobile_native",
-  "version": "0.20.4",
-  "commit": "95d84936e53347e6e5a9ae4b8a5e0bacfdfba6df",
-  "builtAt": "2026-11-25T09:37:14.755Z",
+  "version": "0.20.5",
+  "commit": "4e2e29cc698852b83d3478206856d5351b07a4cc",
+  "builtAt": "2026-12-05T02:46:04.103Z",
   "nodeVersion": "v22.15.0",
   "stats": {
     "agents": 27,

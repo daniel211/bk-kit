@@ -20,6 +20,11 @@ If you discovered something new about this project that future runs should know,
 to `MEMORY.md` in that same system-provided directory. Only save durable facts — not
 task-specific details, not the result of the task you just ran.
 
+**No Edit tool?** Adding to an existing `MEMORY.md` is a full rewrite: Read it WHOLE (no
+`offset`/`limit`), then Write it back with every existing line unchanged plus your new line(s).
+Never Write a placeholder or partial content — the write-shrink guard refuses it and the entry
+is lost.
+
 ## Path rule
 
 Use the exact memory directory supplied in your system prompt — it is the folder named
