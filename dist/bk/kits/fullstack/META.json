@@ -1,9 +1,9 @@
 {
   "kit": "beer-kit",
   "platform": "fullstack",
-  "version": "0.20.5",
-  "commit": "4e2e29cc698852b83d3478206856d5351b07a4cc",
-  "builtAt": "2026-12-05T02:46:03.953Z",
+  "version": "0.20.6",
+  "commit": "1e3727209fdd30c4c895997d8fa65e8e0676bba8",
+  "builtAt": "2026-12-05T04:03:44.977Z",
   "nodeVersion": "v22.15.0",
   "stats": {
     "agents": 27,

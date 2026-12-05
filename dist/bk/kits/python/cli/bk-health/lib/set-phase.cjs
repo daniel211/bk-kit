@@ -155,6 +155,40 @@ function extraFields(opts, fresh) {
   return { ok: true, fields };
 }
 
+/** `--field` keys that name a workflow — a value differing from the state on disk is a restart. */
+const IDENTITY_FIELDS = [['feature', 'feature'], ['workflowId', 'workflowId'],
+  ['workflow_type', 'workflow_type'], ['command', 'workflow_type']];
+
+/**
+ * A terminal phase written over a terminal phase of the SAME workflow: the workflow is already
+ * over, so there is nothing to change. X-Game-Pro (0.20.4, 2026-12-02/03): after a bk-code run
+ * ended at `commit`, the conductor ran `--set-phase completed` (bk-plan's terminal phase) four
+ * times; each was refused with exit 2 and recorded by recordRefusal() as a blocked
+ * invalid_transition (`commit → completed, allowed: []`) — four blocked violations and four
+ * turns for a workflow that had nothing wrong with it. Only the bare form qualifies: --batch,
+ * --inc, any other --field, or an identity --field naming another feature / workflow still goes
+ * through decidePhaseWrite(), where the last is a restart signal.
+ *
+ * @returns {string|null} the one-line answer, or null when the write must be judged as before
+ */
+function terminalNoOp(fsm, fresh, phase, batchArg, opts) {
+  const from = fresh.current_phase || null;
+  if (!phase || batchArg !== null || !from) return null;
+  if (!fsm.TERMINAL_PHASES.has(from) || !fsm.TERMINAL_PHASES.has(phase)) return null;
+  if ((opts.inc || []).length > 0) return null;
+  const onDisk = { ...fresh, workflow_type: fresh.workflow_type || fresh.command || null };
+  for (const raw of opts.fields || []) {
+    const kv = parseField(raw);
+    if (!kv) return null;
+    const identity = IDENTITY_FIELDS.find(([key]) => key === kv[0]);
+    if (!identity || kv[1] !== onDisk[identity[1]]) return null;
+  }
+  const wf = onDisk.workflow_type || 'workflow';
+  const feature = fresh.feature ? ` "${fresh.feature}"` : '';
+  return `[bk-health] ${wf}${feature} already ended at "${from}" — nothing to change. ` +
+    'Start the next workflow with --start.';
+}
+
 /**
  * One-line description of what landed.
  * @param {string[]} [budgets] - fix budgets the batch boundary zeroed
@@ -230,6 +264,7 @@ function setPhase(opts = {}) {
   let before = {};
   let seeded = false;        // batch=1 auto-seeded by `--set-phase coding`
   let budgetsReset = {};     // fix budgets zeroed by a batch boundary
+  let ended = null;          // terminal → terminal of the same workflow: nothing to write
 
   const written = cfg.writeWorkflowState((fresh) => {
     before = fresh || {};
@@ -237,6 +272,9 @@ function setPhase(opts = {}) {
       early = 'No workflow state found — the workflow\'s first state write (Code-Step-1) is a full Write.';
       return null;
     }
+
+    ended = terminalNoOp(fsm, fresh, phase, batchArg, opts);
+    if (ended) return null;
 
     // Exactly what the conductor's Edit would have written.
     const extra = extraFields(opts, fresh);
@@ -308,6 +346,7 @@ function setPhase(opts = {}) {
   }, root);
 
   if (early) return { success: false, exitCode: 1, message: `[bk-health] ${early}` };
+  if (ended && written) return { success: true, exitCode: 0, verdict: 'already_ended', message: ended };
   if (!written || !decision) {
     return { success: false, exitCode: 1, message: '[bk-health] workflow-state write failed (lock busy or disk error) — nothing changed; retry.' };
   }

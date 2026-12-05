@@ -1,7 +1,7 @@
 {
-  "version": "0.20.5",
+  "version": "0.20.6",
   "platform": "mobile_native",
-  "builtAt": "2026-12-05T02:46:04.103Z",
+  "builtAt": "2026-12-05T04:03:45.130Z",
   "fileCount": 450,
   "files": {
     ".bk.json": "1d6d59c151741037c6269c4d80bb2da64f4560a2f609228719d068349ea070dd",
@@ -123,11 +123,11 @@
     "hooks/lib/resolve-project-root.cjs": "ec2d65cc683efe46853b371305f4c711234e81888135c8de7da45d5468f29c23",
     "hooks/lib/scout-checker.cjs": "812756a016587f43e76b56b13cf971c4535886616f8e6446ec63e77e94674d76",
     "hooks/lib/stale-workflow-state.cjs": "624bec7c027ebc280f0c5034e9e71005e3b4cea8b11b56236fc26a4cd44a0c41",
-    "hooks/lib/subagent-final-message.cjs": "d993ac4323e550b3ba9553c26e42a1e5b8e83fd144b772324f23dfcdcc6b2658",
+    "hooks/lib/subagent-final-message.cjs": "33e84f7917944ef13d1b48c0e32d6bc507b0b35d17536e57293971e09a367a81",
     "hooks/lib/subagent-live-reaper.cjs": "2673021d6641010e4d87f909651b62af220a5573eff05381c2206819c21af8e3",
     "hooks/lib/subagent-rule-digest.cjs": "a51bb9f74e15a04d043c594d2994b32558245c2975c8724478bfa11b61499d0e",
     "hooks/lib/subagent-stop-identity.cjs": "f35dfaf65f23768329ab91ed7882b98750f0e40cf4eb09eee5d3528f0f874503",
-    "hooks/lib/subagent-transcript-diagnostics.cjs": "466893927a181427b7b763961097494a769d45fdc779a4964a72d601a43cbefe",
+    "hooks/lib/subagent-transcript-diagnostics.cjs": "e368151989251c92dfdcd14f244309f11b5144376f1c54e75d40e8f757262835",
     "hooks/lib/subagent-user-context.cjs": "5cf651953586336c9fad703b3df3c6609d22de6ebcfdc98695221dba7c5da6f6",
     "hooks/lib/test-gap-ledger.cjs": "bf5bca70f194efdc31d06caec1c43b18202bda306cd87ed367693263cb50e34d",
     "hooks/lib/testing-evidence.cjs": "4efc1c22a3ddd0431eae415adf3b1bf755e2a7014c96bda321e25570b1ba2bd5",

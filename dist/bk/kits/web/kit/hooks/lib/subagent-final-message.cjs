@@ -11,7 +11,9 @@
  * Resolution order:
  *   1. a non-empty `last_assistant_message` on the payload (plain text ending);
  *   2. the `input.message` of the LAST `SubagentHandback` tool_use in `agent_transcript_path`;
- *   3. the text of the transcript's last assistant turn when it has no tool call (stale payload);
+ *   3. from a full re-read of the transcript (lib/subagent-transcript-diagnostics.cjs): the
+ *      last turn's SubagentHandback message — the flush can land between read 2 and this one —
+ *      or the text of the last assistant turn when it has no tool call (stale payload);
  *   4. "".
  *
  * Never throws: a missing/unreadable transcript, bad JSON lines, or a non-string message all
@@ -24,8 +26,14 @@ const fs = require('fs');
 
 const TAIL_BYTES = 256 * 1024;
 const HANDBACK_TOOL = 'SubagentHandback';
-/** Diagnosis reasons that mean "the transcript is not fully on disk yet" — worth a re-read. */
-const FLUSH_RACE_REASONS = new Set(['transcript_unreadable', 'transcript_empty', 'only_tool_use_in_last_turn']);
+/**
+ * Diagnosis reasons that mean "the transcript is not fully on disk yet" — worth a re-read.
+ * `empty_handback_message` is here too: a genuinely blank handback is rare, and the line may be
+ * mid-write; the retry is paid only by a run that would otherwise be filed as silent.
+ */
+const FLUSH_RACE_REASONS = new Set([
+  'transcript_unreadable', 'transcript_empty', 'only_tool_use_in_last_turn', 'empty_handback_message'
+]);
 
 /** Last ~256KB of a file as text, or "" when unreadable. A cut first line fails to parse and is skipped. */
 function readTail(file) {
@@ -90,6 +98,18 @@ function sleepMs(ms) {
  * tool and the agent takes another turn), so a last turn that is only a tool_use at stop time is
  * a transcript still being written, and is retried like an empty one.
  *
+ * Third shape, field review 2026-12-05 (X-Game-Pro, 0.20.4): 6 of 489 completions were filed
+ * `no_output / empty_handback_message`, each with a 1.3-2.7k char handback message in the
+ * transcript and the recorded `transcript_bytes` ending just past that line and its
+ * tool_result. The tail read (step 2) ran before the line was flushed; the diagnosis read ran
+ * after, saw the handback, and labelled it empty without looking at the message — a reason
+ * that was not retried. The diagnosis now
+ * returns the message (`transcript_handback`), which is used here, and a truly blank handback
+ * is retried like the other race shapes.
+ *
+ * Non-empty reasons: payload_text, handback_tool_call (tail read), transcript_handback (found
+ * by the diagnosis read), transcript_final_text. Every other reason comes with source 'none'.
+ *
  * @returns {{ message: string, source: 'payload'|'handback'|'transcript_text'|'none',
  *             reason: string, diagnostics: object|null }}
  */
@@ -108,6 +128,9 @@ function resolveFinalMessageDetailed(hookData, opts) {
       const handback = lastHandbackMessage(file);
       if (handback) return { message: handback, source: 'handback', reason: 'handback_tool_call', diagnostics: null };
       diag = diagnoseTranscript(file);
+      if (diag.reason === 'transcript_handback' && diag.handbackMessage) {
+        return { message: diag.handbackMessage, source: 'handback', reason: 'transcript_handback', diagnostics: null };
+      }
       if (diag.reason === 'transcript_final_text') {
         return { message: diag.lastTurnText, source: 'transcript_text', reason: 'transcript_final_text', diagnostics: null };
       }
