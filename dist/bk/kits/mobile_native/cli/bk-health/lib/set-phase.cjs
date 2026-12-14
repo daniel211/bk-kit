@@ -202,7 +202,10 @@ function describe(decision, fields, before, seeded, budgets = []) {
     const count = decision.patch && decision.patch.phase_recurrence_count
       ? ` (entry ${decision.patch.phase_recurrence_count[decision.to]} since the last reset)` : '';
     const reopened = decision.reopened ? ' (reopened after commit)' : '';
-    parts.push(`${wf}: ${decision.from || 'none'} → ${decision.to}${reopened || count}`);
+    // A per-batch commit followed by the next batch (lib/batch-commit-boundary.cjs): not a reopen.
+    const continued = decision.batchContinued
+      ? ` (batch ${decision.batchContinued.committedBatch} committed → batch ${decision.batchContinued.nextBatch}; not a reopen)` : '';
+    parts.push(`${wf}: ${decision.from || 'none'} → ${decision.to}${reopened || continued || count}`);
   } else if (fields.current_phase) {
     parts.push(`phase already "${fields.current_phase}"`);
   }

@@ -1,9 +1,9 @@
 {
   "kit": "beer-kit",
   "platform": "web",
-  "version": "0.20.7",
-  "commit": "a0b35450e5048caf09a579f9181159d12992a501",
-  "builtAt": "2026-12-05T05:11:45.326Z",
+  "version": "0.20.8",
+  "commit": "eca56d8f6e1ce7be39919661568104e1591e8172",
+  "builtAt": "2026-12-14T21:12:23.739Z",
   "nodeVersion": "v22.15.0",
   "stats": {
     "agents": 27,

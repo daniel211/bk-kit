@@ -81,6 +81,18 @@ try {
   const isSessionState = (f) => SESSION_STATE.some((re) => re.test(f));
 
   /**
+   * Reports the kit's own agents write under bk/dev/shared/reports/ (code-review-<feature>.md,
+   * impl-*.md, security/perf audits, ...). The conductor tells bk-git-manager NOT to commit them,
+   * so after every commit they were still untracked and, being files the session wrote, they were
+   * reported every time. X-Game-Pro: 24 `untracked_after_commit` yellow signals in 9 days, the
+   * list grown to 31 files, almost all `bk/dev/shared/reports/*.md`. They are working output of
+   * the kit, like the session state above, not a deliverable this commit could have missed. Only
+   * that directory: a feature's own plan dir (bk/dev/<feature>/) and source files still count.
+   */
+  const KIT_REPORTS = /(^|\/)bk\/dev\/shared\/reports(\/|$)/;
+  const isKitOutput = (f) => isSessionState(f) || KIT_REPORTS.test(f);
+
+  /**
    * An untracked directory git collapsed into one line that also holds session state —
    * `bk/`, `bk/dev/`, `bk/dev/shared/`. Naming it is right (the session may have written a
    * plan in there), but `git add` on it would sweep the state in with the plan.
@@ -102,12 +114,16 @@ try {
         .filter((l) => l.startsWith('?? '))
         .map((l) => l.slice(3).trim())
         .filter(Boolean)
-        .filter((f) => !f.endsWith('.bak') && !isSessionState(f))
+        .filter((f) => !f.endsWith('.bak') && !isKitOutput(f))
         .filter((f) => {
           if (!edited) return true;                      // no history: report everything
           if (f.endsWith('/')) {                         // git collapses an untracked directory
+            // Only for a file in it that is not kit output: a collapsed `bk/dev/shared/` that
+            // holds nothing but reports is no lost work either.
             const dir = path.resolve(base, f);
-            for (const e of edited) if (e.startsWith(dir)) return true;
+            for (const e of edited) {
+              if (e.startsWith(dir) && !isKitOutput(path.relative(base, e).split(path.sep).join('/'))) return true;
+            }
             return false;
           }
           return edited.has(path.resolve(base, f));
@@ -215,12 +231,23 @@ try {
           return commitHash ? { last_commit_hash: commitHash } : null;
         }
         const alreadyCommitted = fresh.current_phase === 'commit';
+        // Which batch this commit closes, as the FSM records it on its own `→ commit`: a commit
+        // after a batch that is not the plan's last is a batch commit, and the next `coding`
+        // write that advances the batch is legal (lib/batch-commit-boundary.cjs).
+        let committedBatch = null;
+        try {
+          committedBatch = require('./lib/batch-commit-boundary.cjs').committedBatchOf({ batch: fresh.batch });
+        } catch { /* optional lib — the FSM falls back to `batch` */ }
         return {
           current_phase: 'commit',
           ...(alreadyCommitted ? {} : {
+            committed_batch: committedBatch,
             phase_history: [
               ...(Array.isArray(fresh.phase_history) ? fresh.phase_history : []),
-              { from: fresh.current_phase || null, to: 'commit', timestamp: new Date().toISOString() }
+              // entered_by: which session moved the workflow — lib/stale-workflow-state.cjs reads it
+              // to tell the episode's own session from an ad-hoc one reading a finished state.
+              { from: fresh.current_phase || null, to: 'commit', timestamp: new Date().toISOString(),
+                entered_by: data.session_id || 'unknown' }
             ].slice(-20)  // cap to prevent unbounded growth
           }),
           ...(commitHash ? { last_commit_hash: commitHash } : {})

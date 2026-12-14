@@ -98,6 +98,19 @@ function parseArgs(argv) {
 
 // ─── Main ─────────────────────────────────────────────────────────────────
 
+/**
+ * The session a phase write is recorded for (phase_history[].entered_by). `--session` wins; else
+ * Claude Code's CLAUDE_CODE_SESSION_ID, which a Bash call from the conductor (or one of its
+ * subagents) inherits and which equals the hooks' session_id. Without it every CLI entry read
+ * "bk-health-cli", so lib/stale-workflow-state.cjs could not tell the workflow's own session from
+ * an ad-hoc one: X-Game-Pro 2026-12-14, session 18269b71's ad-hoc agents were all traced to
+ * e01b5257's committed live-activity-redesign. Attribution only, never an authorization.
+ */
+function cliSessionId(flags) {
+  const env = typeof process.env.CLAUDE_CODE_SESSION_ID === 'string' ? process.env.CLAUDE_CODE_SESSION_ID.trim() : '';
+  return flags.session || env || null;
+}
+
 async function main() {
   const flags = parseArgs(process.argv);
   const projectRoot = resolveCliProjectRoot();
@@ -116,7 +129,7 @@ async function main() {
         platform: flags.platform || null,
         fields: flags.fields || [],
         force: flags.force,
-        sessionId: flags.session || null
+        sessionId: cliSessionId(flags)
       });
     if (flags.json) process.stdout.write(JSON.stringify(result) + '\n');
     else if (result.success) process.stdout.write(result.message + '\n');
@@ -135,7 +148,7 @@ async function main() {
       batch: flags.batch === undefined ? null : flags.batch,
       inc: flags.inc || [],
       fields: flags.fields || [],
-      sessionId: flags.session || null
+      sessionId: cliSessionId(flags)
     });
     if (flags.json) {
       process.stdout.write(JSON.stringify(result) + '\n');

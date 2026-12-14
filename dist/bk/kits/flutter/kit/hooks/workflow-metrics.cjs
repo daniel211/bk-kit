@@ -109,10 +109,18 @@ try {
       // A terminal state entered by an EARLIER session is a finished feature, not this
       // session's workflow: attribute to the ad-hoc session key instead (lib/stale-workflow-state.cjs).
       // Missing evidence keeps the old behaviour.
-      const { liveStateFor } = require('./lib/stale-workflow-state.cjs');
-      const state = liveStateFor(readWorkflowState() || {}, data.session_id) || {};
+      const { isStaleTerminalState } = require('./lib/stale-workflow-state.cjs');
+      const onDisk = readWorkflowState() || {};
+      const stale = isStaleTerminalState(onDisk, data.session_id);
+      const state = stale ? {} : onDisk;
       const skill = state.command || 'unknown';
-      const feature = state.feature || 'unknown';
+      // Ad hoc in a session that does not own the (ended) workflow: the feature is the plan dir
+      // the dispatch prompt names, if any — never the other session's (lib/adhoc-dispatch-feature.cjs).
+      let adhocFeature = null;
+      if (stale) {
+        try { adhocFeature = require('./lib/adhoc-dispatch-feature.cjs').adhocFeatureFromTranscript(data.agent_transcript_path); } catch { /* optional */ }
+      }
+      const feature = state.feature || adhocFeature || 'unknown';
       const complexityTier = state.complexity_tier || 'Standard';
       const currentPhase = state.current_phase || '';
 
@@ -203,6 +211,16 @@ try {
       // Check if skill has completed (summary phase)
       const terminalPhases = ['commit', 'escalated', 'completed'];
 
+      // A commit after a batch that is not the plan's last is a per-batch commit: the workflow
+      // goes on with the next batch, so it is not a terminal entry. X-Game-Pro (viewer-eta-
+      // dashboard, 8 batches, commit after each): 7 terminal-entry rows for one workflow. The
+      // final batch's commit still closes it; a workflow abandoned after a batch commit is closed
+      // by the session-stop / feature-change close-outs like any other unfinished one.
+      let batchCommitLib = null;
+      try { batchCommitLib = require('./lib/batch-commit-boundary.cjs'); } catch { /* optional */ }
+      const atBatchCommit = Boolean(batchCommitLib && batchCommitLib.isBatchCommit(state));
+      const isTerminal = terminalPhases.includes(currentPhase) && !atBatchCommit;
+
       /**
        * True only for the FIRST terminal-phase stop after a non-terminal one.
        *
@@ -229,15 +247,18 @@ try {
         // rows[rows.length - 1] is the entry just appended; its predecessor is the prior stop.
         const prev = rows[rows.length - 2];
         if (!prev) return true;
-        return !terminalPhases.includes(prev.phase);
+        // A `commit` row of an EARLIER batch was a per-batch commit, not this workflow's end.
+        const earlierBatchCommit = prev.phase === 'commit' && Number.isInteger(prev.batch) &&
+          Number.isInteger(state.batch) && prev.batch < state.batch;
+        return !terminalPhases.includes(prev.phase) || earlierBatchCommit;
       }
 
-      if (terminalPhases.includes(currentPhase) && !justEnteredTerminalPhase()) {
+      if (isTerminal && !justEnteredTerminalPhase()) {
         timer.end({ status: 'already_summarized', agent: agentType, skill, feature, exit: 0 });
         process.exit(0);
       }
 
-      if (terminalPhases.includes(currentPhase)) {
+      if (isTerminal) {
         emitSummary({
           metricsDir, skill, feature,
           phase: currentPhase,
@@ -247,7 +268,7 @@ try {
         });
       }
 
-      timer.end({ status: 'ok', agent: agentType, skill, feature, exit: 0 });
+      timer.end({ status: atBatchCommit ? 'batch_commit' : 'ok', agent: agentType, skill, feature, exit: 0 });
       process.exit(0);
     } catch (err) {
       timer.end({ status: 'error', error: err.message, exit: 0 });

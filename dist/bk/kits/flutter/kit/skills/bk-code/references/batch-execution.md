@@ -404,7 +404,7 @@ A batch is complete when ALL of these are true:
    and `phase_recurrence_count: {}` in ONE write (Edit fallback: the same two fields in one
    write) and leaves `current_phase` unchanged so the write is not a transition. Seeing both together,
    `fsm-guard` also starts the recurrence history window afresh (`recurrence_reset_ts`), which
-   is what stops a 4-batch plan from tripping the phase-recurrence block on batch 3. Reset only
+   is what stops a 4-batch plan from tripping the phase-recurrence block on batch 4. Reset only
    on a batch that actually completed; never to escape a fix loop — a reset without the batch
    increment does not clear the window. Never touch `phase_history` or `recurrence_reset_ts`:
    `fsm-guard` refuses writes that change them. It also appends batch N to `completed_batches`
@@ -413,6 +413,14 @@ A batch is complete when ALL of these are true:
    **Order:** this write comes BEFORE the next batch's `--set-phase coding` — or combine them,
    `--set-phase coding --batch next`, which applies the reset first. Running `--set-phase coding`
    first is judged against the finished batch's counts and is blocked as a fix loop.
+   **Per-batch commit (optional — only when the user wants a commit per batch):** after the batch
+   is green, `--set-phase commit` (or dispatch `bk-git-manager`; post-commit moves review→commit),
+   then open the next batch with `--set-phase coding --batch next` (or `--batch next`, then
+   `--set-phase coding`). While batch < `total_batches` that commit is a batch commit: the FSM
+   allows `commit → coding` with the batch advance, records batch N in `completed_batches`,
+   resets counts and fix budgets, spends no reopen and closes no workflow summary.
+   `commit → coding` WITHOUT `--batch next` is still refused; after the LAST batch's commit the
+   way back is the reopen (`--field reopen_reason=...`, max 3).
 7. **Log**: `"✓ Batch {N} ({name}) complete — {sub-task count} sub-tasks, {file count} files changed"`
 
 ### Proceed to Next Batch

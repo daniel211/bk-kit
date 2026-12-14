@@ -29,8 +29,12 @@
 
 'use strict';
 
-/** How many recent counted entries the window looks at (the incoming transition is +1). */
-const RECURRENCE_WINDOW_SIZE = 5;
+/**
+ * How many recent counted entries the window looks at (the incoming transition is +1).
+ * 2 × (block_count − 1): a two-phase ping-pong (bk-refactor's refactor ↔ test) still reaches the
+ * block from the window alone. 5 matched block_count 3; it went to 6 with block_count 4.
+ */
+const RECURRENCE_WINDOW_SIZE = 6;
 
 /**
  * Entries of `state.phase_history` that the recurrence ladder may count.

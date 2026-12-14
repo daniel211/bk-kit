@@ -44,6 +44,20 @@ try {
   const { resolveProjectRoot } = require('./lib/resolve-project-root.cjs');
   const { emitSummary } = require('./lib/workflow-summary.cjs');
 
+  /** This session's last agent-trace row ({skill, feature}), or null. Reads the file once. */
+  function lastSessionRow(tracePath, sessionId) {
+    if (!sessionId) return null;
+    const lines = fs.readFileSync(tracePath, 'utf8').split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].includes(sessionId)) continue;
+      try {
+        const row = JSON.parse(lines[i]);
+        if (row && row.session_id === sessionId) return { skill: row.skill, feature: row.feature };
+      } catch { /* skip malformed */ }
+    }
+    return null;
+  }
+
   async function main() {
     const timer = createHookTimer('workflow-summary-flush');
     try {
@@ -82,11 +96,22 @@ try {
         process.exit(0);
       }
 
-      const state = readWorkflowState() || {};
+      // An ended workflow driven by ANOTHER session is not this session's to close: its agents
+      // were traced ad hoc (workflow-metrics.cjs, lib/stale-workflow-state.cjs), so close the key
+      // this session's last trace row carries. X-Game-Pro 2026-12-14: an ad-hoc session ending
+      // would otherwise close e01b5257's committed live-activity-redesign as session-stop.
+      let state = readWorkflowState() || {};
+      let key = null;
+      try {
+        if (require('./lib/stale-workflow-state.cjs').isStaleTerminalState(state, data.session_id)) {
+          state = {};
+          key = lastSessionRow(path.join(metricsDir, 'agent-trace.jsonl'), data.session_id);
+        }
+      } catch { /* optional lib — close as before */ }
       const summary = emitSummary({
         metricsDir,
-        skill: state.command || 'unknown',
-        feature: state.feature || 'unknown',
+        skill: (key && key.skill) || state.command || 'unknown',
+        feature: (key && key.feature) || state.feature || 'unknown',
         phase: state.current_phase || '',
         complexityTier: state.complexity_tier || 'Standard',
         closedBy: 'session-stop',

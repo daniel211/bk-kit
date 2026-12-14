@@ -307,8 +307,8 @@ than resetting it to `{}`, or sets `recurrence_reset_ts`; to move the workflow, 
 `current_phase` (plus your own fields).
 
 The ladder counts a phase's entries since the last reset — `phase_recurrence_count` and the
-last 5 `phase_history` entries after `recurrence_reset_ts` — and the larger number decides.
-Re-entry 3+ times blocks with `[REACTIVE-SIGNAL: fix_loop_stuck]`; 4 pauses the workflow.
+last 6 `phase_history` entries after `recurrence_reset_ts` — and the larger number decides.
+The 4th entry blocks with `[REACTIVE-SIGNAL: fix_loop_stuck]` (opening pass + 2 fix loops pass); 5 pauses.
 See `reactive-orchestration.md`. Remedies (the user's decision): `bk-health --reset-counts
 --force` for a block, `bk-health --resume --force` for a pause — both reset the count and the
 window. `BK_HARNESS_RECURRENCE_OVERRIDE=1` only works in a new Claude Code session started
@@ -320,6 +320,6 @@ with it.
 batch completion**, run `bk-health --batch next` before the next batch's `--set-phase coding` (or both in one call), or write `batch: N+1` together with `phase_recurrence_count: {}` in one write,
 leaving `current_phase` unchanged (a non-transition write, so the guard lets it through, and
 stamps `recurrence_reset_ts` so the history window restarts too). Without that reset a 4-batch
-plan is blocked at batch 3 as if it were stuck. Never reset the counter to get out of a fix
+plan is blocked at batch 4 as if it were stuck. Never reset the counter to get out of a fix
 loop — only batch progress earns it, and a reset without `batch: N+1` leaves the window armed.
 See `skills/bk-code/references/workflow-state.md`.

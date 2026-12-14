@@ -45,7 +45,7 @@ const { parseField } = require('./set-phase.cjs');
  */
 const PER_WORKFLOW_RESET = {
   // batch progress
-  batch: null, total_batches: null, completed_batches: [],
+  batch: null, total_batches: null, completed_batches: [], committed_batch: null,
   // plan sizing (complexity-detector writes the last three)
   complexity_tier: null, review_mode: null, suggested_effort_overrides: null, effort_reason: null,
   // reactive signals (agent-signal-detector) — the field case above

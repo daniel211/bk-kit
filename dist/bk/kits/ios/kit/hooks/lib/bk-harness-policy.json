@@ -24,9 +24,9 @@
     },
     "phase_recurrence": {
       "enabled": true,
-      "warn_count": 3,
-      "block_count": 3,
-      "halt_count": 4,
+      "warn_count": 4,
+      "block_count": 4,
+      "halt_count": 5,
       "bypass_env": "BK_HARNESS_RECURRENCE_OVERRIDE"
     },
     "subagent_iteration": {

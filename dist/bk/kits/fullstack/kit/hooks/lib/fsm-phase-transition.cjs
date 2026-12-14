@@ -26,6 +26,11 @@ const { bookkeepingDenyMessage } = require('./workflow-state-bookkeeping-guard.c
 let testingEvidence = null;
 try { testingEvidence = require('./testing-evidence.cjs'); } catch { /* optional */ }
 
+// Optional: per-batch commit (lib/batch-commit-boundary.cjs). Without it `commit` stays terminal
+// for every batch, as before.
+let batchCommit = null;
+try { batchCommit = require('./batch-commit-boundary.cjs'); } catch { /* optional */ }
+
 // Built-in transition table per workflow type
 const TRANSITIONS = {
   'bk-code': {
@@ -290,9 +295,19 @@ function checkPhaseRecurrence(currentState, newPhase, policy, opts = {}) {
   const cfg = policy && policy.deadloop && policy.deadloop.phase_recurrence;
   if (!cfg || !cfg.enabled) return { action: 'pass' };
 
-  const warnCount = cfg.warn_count || 3;
-  const blockCount = cfg.block_count || 3;
-  const haltCount = cfg.halt_count || 4;
+  // 4 / 4 / 5, not 3 / 3 / 4: the skills allow "max 2 cycles" of fix loops per batch (bk-code
+  // review -> fix -> re-test -> re-review, bk-debug's fix loop), and each phase of the loop is
+  // then entered 3 times in one batch — the opening pass plus two fix loops. With block at 3 the
+  // 2nd allowed loop was always refused (X-Game-Pro 12-05 viewer-eta-dashboard B8, 12-09
+  // car-handoff-kick-dismiss: "FSM RECURRENCE BLOCK — phase coding entered 3 times (limit: 3)"),
+  // and the conductor fixed outside the FSM, leaving the 2nd fix untested in state. Raising every
+  // threshold by one, rather than not counting a batch's opening entry, keeps the ladder one rule
+  // for every phase (testing and review are re-entered by the same loop) and for bk-debug /
+  // bk-refactor, which have no batches. A 3rd fix loop (4th entry) is still blocked; halt is one
+  // step beyond. Same numbers in bk-harness-policy.json and harness-policy-loader.cjs.
+  const warnCount = cfg.warn_count || 4;
+  const blockCount = cfg.block_count || 4;
+  const haltCount = cfg.halt_count || 5;
   const bypassEnv = cfg.bypass_env || 'BK_HARNESS_RECURRENCE_OVERRIDE';
 
   // Check bypass env. Only a hook may honour it: a hook inherits the env of the Claude Code CLI,
@@ -362,7 +377,7 @@ function checkPhaseRecurrence(currentState, newPhase, policy, opts = {}) {
     };
   }
 
-  return { action: 'pass', entered };
+  return { action: 'pass', entered, warnAt: warnCount };
 }
 
 /**
@@ -531,15 +546,27 @@ function decidePhaseWrite(p) {
 
   let reopen = null;
   if (!allowed.includes(newPhase)) {
+    // A commit after a batch that is not the plan's last, followed by a coding write that
+    // advances the batch: the batch boundary, not a reopen (lib/batch-commit-boundary.cjs).
+    const afterBatch = review && review.after && review.after.batch !== undefined
+      ? review.after.batch : currentState.batch;
+    const continued = batchCommit && batchCommit.judgeBatchContinuation({
+      workflowType, state: currentState, from: currentPhase, to: newPhase, afterBatch
+    });
+    if (continued) return batchContinuationDecision(currentState, effectiveState, review, newPhase, continued, enteredBy);
+
     const judged = judgeReopen(workflowType, currentState, currentPhase, newPhase, p.reopenReason);
     if (!judged.ok) {
+      const batchHint = batchCommit && currentPhase === 'commit' && newPhase === 'coding'
+        ? batchCommit.batchCommitHint(currentState, HEALTH_CLI) : null;
       return {
         verdict: 'invalid',
         workflowType,
         from: currentPhase,
         to: newPhase,
         allowed,
-        message: invalidTransitionMessage(workflowType, currentPhase, newPhase, allowed, startType, judged.note)
+        message: invalidTransitionMessage(workflowType, currentPhase, newPhase, allowed, startType,
+          [batchHint, judged.note].filter(Boolean).join('\n') || null)
       };
     }
     reopen = judged;
@@ -621,6 +648,11 @@ function decidePhaseWrite(p) {
     patch.recurrence_reset_ts = effectiveState.recurrence_reset_ts;
   }
   if (testing) Object.assign(patch, testing.patch);
+  // Which batch this commit closes — what tells a batch commit's `--batch next` + `--set-phase
+  // coding` (two writes) apart from a coding write after the plan's final commit.
+  if (newPhase === 'commit' && batchCommit) {
+    patch.committed_batch = batchCommit.committedBatchOf({ batch: currentState.batch, committed_batch: null });
+  }
 
   // Legacy: also check old-style phase_history for fix_loop_stuck signal
   // (keep backward compat with existing logic that used recentPhases). Counted from the
@@ -632,7 +664,8 @@ function decidePhaseWrite(p) {
       ...countedHistory(effectiveState).map(h => h.phase), newPhase
     ].slice(-6);
     loopCount = recentPhases.filter(ph => ph === newPhase).length;
-    if (loopCount >= 3) {
+    // Never earlier than the ladder's own warn: a pass the policy allows is not a stuck loop.
+    if (loopCount >= Math.max(3, recurrence.warnAt || 3)) {
       signal = `[REACTIVE-SIGNAL: fix_loop_stuck] (HIGH) Phase "${newPhase}" entered ${loopCount} times — fix loop. ` +
         'Task(bk-problem-solving), else bk-brainstormer; AskUserQuestion if both fail. ' +
         'Detail: rules/reactive-orchestration.md §3.';
@@ -640,6 +673,44 @@ function decidePhaseWrite(p) {
   }
 
   return { verdict: 'transition', from: currentPhase, to: newPhase, patch, recurrence, signal, loopCount, testing };
+}
+
+/**
+ * The verdict for batch commit → next batch's `coding`: recorded like the batch boundary from
+ * `review` — a fresh recurrence window that counts this opening entry once, the finished batch in
+ * completed_batches, the fix budgets back to 0 — and like no reopen: reopen_count untouched.
+ *
+ * @param {object} currentState
+ * @param {object} effectiveState - currentState with the write's own count reset applied
+ * @param {object|null} review - reviewBookkeepingWrite() result plus `after`
+ * @param {string} newPhase
+ * @param {{committedBatch: number, nextBatch: number}} continued
+ * @param {string} enteredBy
+ * @returns {object} a 'transition' verdict
+ */
+function batchContinuationDecision(currentState, effectiveState, review, newPhase, continued, enteredBy) {
+  const now = Date.now();
+  const entry = {
+    phase: newPhase, ts: now, entered_by: enteredBy, from_phase: 'commit',
+    batch_boundary: { committed: continued.committedBatch, next: continued.nextBatch }
+  };
+  const patch = {
+    phase_history: [...(effectiveState.phase_history || []), entry].slice(-50),
+    phase_recurrence_count: { [newPhase]: 1 },
+    recurrence_reset_ts: now - 1,          // so the opening entry (ts = now) counts once
+    completed_batches: batchCommit.withCompletedBatch(currentState.completed_batches, continued.committedBatch),
+    committed_batch: null
+  };
+  // The new batch gets its own fix budgets, unless this same write sets one itself.
+  const after = (review && review.after) || {};
+  for (const [k, v] of Object.entries(fixBudgetResetPatch(currentState))) {
+    if (after[k] === currentState[k]) patch[k] = v;
+  }
+  return {
+    verdict: 'transition', from: 'commit', to: newPhase, patch,
+    recurrence: { action: 'pass', entered: 1 }, signal: null, loopCount: 0, testing: null,
+    batchContinued: continued
+  };
 }
 
 /** Pause fields a HARD BLOCK writes — the only state a refusal ever writes. */

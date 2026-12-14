@@ -89,6 +89,9 @@ After dispatching all 3 agents (project-manager, docs-writer, git-manager), veri
 
 If any agent fails: retry once, then escalate to user.
 
+Per-batch commits made during Code-Step-3d (optional) do not replace this step: the final
+batch's `commit` is the one that ends the workflow (batch-execution.md § Batch Complete).
+
 ### Finalize Phase (Parallel)
 
 Dispatch BOTH agents in ONE message:

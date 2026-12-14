@@ -113,6 +113,7 @@ The CLI never applies the recurrence override env; in a session started with it,
 | Code-Step-3c, before review dispatch | `review` | `reviewer_agent_id` |
 | Code-Step-3c, critical findings → re-implement | `coding` | `quality_fix_count += 1` (`--inc quality_fix_count`) |
 | Code-Step-3d, batch complete → next batch | *(unchanged)* | `batch += 1`, `phase_recurrence_count: {}`, fix budgets → 0, batch N → `completed_batches` (`--batch next`, BEFORE the next `--set-phase coding`) |
+| Code-Step-3d, optional per-batch commit | `commit`, then `coding` | `--set-phase commit`, then `--set-phase coding --batch next` — a batch commit, not a reopen (batch < `total_batches`) |
 | Code-Step-4, before bk-git-manager | `commit` | — |
 | Fix loop / build retry limit exceeded | `escalated` | reason + options presented to user |
 
@@ -136,8 +137,8 @@ Never delete `.workflow-state.json` to escape a terminal state.
 ## Batch boundary reset (important)
 
 The recurrence ladder counts how many times a phase is entered — from `phase_recurrence_count`
-and from the last 5 `phase_history` entries. A 4-batch plan legitimately enters `coding` four
-times, which would trip the block at 3. So on **successful batch completion only**, reset the
+and from the last 6 `phase_history` entries. A 5-batch plan legitimately enters `coding` five
+times, which would trip the block at 4 (one batch's opening pass + 2 fix loops = 3, allowed). So on **successful batch completion only**, reset the
 counter in the **same write** that advances the batch:
 
 ```

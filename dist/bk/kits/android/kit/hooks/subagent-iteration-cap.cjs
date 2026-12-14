@@ -78,14 +78,19 @@ try {
    *
    * @param {object} toolInput
    * @param {object} state
+   * @param {string} [sessionId] - the dispatching session (stale-state check)
    * @returns {string} a feature key; 'unscoped' when nothing identifies one
    */
-  function extractFeatureKey(toolInput, state) {
+  function extractFeatureKey(toolInput, state, sessionId) {
     const text = `${toolInput.prompt || ''}\n${toolInput.description || ''}`;
     // `shared` is the cross-feature scratch directory, not a feature.
     const match = text.match(/\bbk\/(?:dev|specs)\/(?!shared\b)([a-z0-9][a-z0-9._-]*)\//i);
     if (match) return match[1];
-    if (state && typeof state.feature === 'string' && state.feature) return state.feature;
+    // An ended workflow another session drove is not this dispatch's feature (X-Game-Pro
+    // 2026-12-14: an ad-hoc session's dispatches counted against live-activity-redesign).
+    let stale = false;
+    try { stale = require('./lib/stale-workflow-state.cjs').isStaleTerminalState(state, sessionId); } catch { /* optional */ }
+    if (!stale && state && typeof state.feature === 'string' && state.feature) return state.feature;
     return 'unscoped';
   }
 
@@ -478,7 +483,7 @@ try {
     }
 
     const state = readWorkflowState() || {};
-    const featureKey = extractFeatureKey(toolInput, state);
+    const featureKey = extractFeatureKey(toolInput, state, input.session_id);
     const { counts } = readCounts(state, featureKey);
     const lifetimeCount = counts[agentType] || 0;
 
