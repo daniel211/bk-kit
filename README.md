@@ -15,7 +15,7 @@ TypeScript/React với Next.js hoặc Vite — `bk init` tự nhận framework).
 | **45** skills | `/bk-plan`, `/bk-code`, `/bk-debug`, `/bk-test`, `/bk-team`, `/bk-autopilot`... |
 | **65** hooks | chặn đọc file nhạy cảm, quét secret, giới hạn context, ép phân vai, đo chi phí... |
 | **34** rules | chuẩn code từng nền tảng, giao thức điều phối, cổng phê duyệt |
-| **6** kit | iOS · Android · Flutter · Python (backend) · Web (frontend) · Fullstack (Python + web), trong **một** package `@beerkit/bk` và **một** lệnh `bk` |
+| **7** kit | iOS · Android · Flutter · Python (backend) · Web (frontend) · Fullstack (Python + web) · iOS + Android native, trong **một** package `@beerkit/bk` và **một** lệnh `bk` |
 <!-- /auto:release-stats -->
 
 ---
